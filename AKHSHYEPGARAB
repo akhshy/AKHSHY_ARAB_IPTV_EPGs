@@ -1,0 +1,76 @@
+name: Merge EPG Files
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download and Merge XMLTV
+        run: |
+          python3 -c '
+          import urllib.request, gzip, xml.etree.ElementTree as ET
+
+          URLS = [
+              "https://iptv-epg.org/files/epg-sa.xml.gz",
+              "https://iptv-epg.org/files/epg-ir.xml.gz",
+              "https://iptv-epg.org/files/epg-tr.xml.gz",
+              "https://iptv-epg.org/files/epg-mr.xml.gz",
+              "https://iptv-epg.org/files/epg-sd.xml.gz",
+              "https://iptv-epg.org/files/epg-ly.xml.gz",
+              "https://iptv-epg.org/files/epg-tn.xml.gz",
+              "https://iptv-epg.org/files/epg-dz.xml.gz",
+              "https://iptv-epg.org/files/epg-ma.xml.gz",
+              "https://iptv-epg.org/files/epg-ye.xml.gz",
+              "https://iptv-epg.org/files/epg-iq.xml.gz",
+              "https://iptv-epg.org/files/epg-ps.xml.gz",
+              "https://iptv-epg.org/files/epg-sy.xml.gz",
+              "https://iptv-epg.org/files/epg-lb.xml.gz",
+              "https://iptv-epg.org/files/epg-jo.xml.gz",
+              "https://iptv-epg.org/files/epg-eg.xml.gz",
+              "https://iptv-epg.org/files/epg-om.xml.gz",
+              "https://iptv-epg.org/files/epg-bh.xml.gz",
+              "https://iptv-epg.org/files/epg-kw.xml.gz",
+              "https://iptv-epg.org/files/epg-ae.xml.gz",
+              "https://iptv-epg.org/files/epg-qa.xml.gz"
+          ]
+
+          root = ET.Element("tv")
+          seen_channels = set()
+
+          for url in URLS:
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                  with urllib.request.urlopen(req, timeout=45) as resp:
+                      data = gzip.decompress(resp.read())
+                      tree = ET.fromstring(data)
+                      for ch in tree.findall("channel"):
+                          cid = ch.get("id")
+                          if cid not in seen_channels:
+                              root.append(ch)
+                              seen_channels.add(cid)
+                      for prog in tree.findall("programme"):
+                          root.append(prog)
+                  print("Success:", url)
+              except Exception as e:
+                  print("Failed:", url, e)
+
+          ET.ElementTree(root).write("guide.xml", encoding="utf-8", xml_declaration=True)
+          '
+
+      - name: Save guide.xml
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add guide.xml
+          git commit -m "Update guide.xml" || exit 0
+          git push
